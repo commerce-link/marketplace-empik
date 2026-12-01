@@ -18,3 +18,20 @@ If multiple Mirakl-based integrations are introduced, consider extracting a shar
 ## Provider Discovery
 
 This library registers `EmpikMarketplaceProviderDescriptor` via `ServiceLoader` for automatic discovery by the main application. See the [provider-api README](https://github.com/commerce-link/provider-api) for registration details.
+
+## Delivery Data of an Imported Order
+
+Where the delivery of an imported order comes from in Empik's `GET /api/orders` response:
+
+| Order data | Empik field |
+|------------|-------------|
+| Pickup point code | `shipping_pudo_id`, else the additional field `delivery-point-name`, else the additional field `pni` |
+| Carrier text | `shipping_type_code` (what the buyer chose); none for `COURIER*`, which names no carrier |
+| Recipient of a pickup point delivery | `customer.firstname` + `customer.lastname`, else the billing address name |
+| Delivery address | `customer.shipping_address` (for a pickup point: the point's own address) |
+
+Empik leaves `shipping_pudo_id` empty. For an InPost locker (`PACKSTATION`) the point's code is in `delivery-point-name` and is repeated as `shipping_address.lastname`, which is why the recipient is taken from the buyer. `pni` for Poczta Polska (`POST_OFFICE`) is assumed from the field's description: no such order has been seen yet. An order whose shipping type is a pickup (`EmpikShippingType.isPickup`) but which names no point is imported as an address delivery and logged at ERROR.
+
+`shipping_carrier_code` is not read on import: it is the carrier the seller reports when shipping, empty until then.
+
+The app translates the carrier text through its Empik import dictionary, which therefore has to hold the shipping type codes (`PACKSTATION`, `POST_OFFICE`, `POST`, `ZABKA`, `ORLEN`...).

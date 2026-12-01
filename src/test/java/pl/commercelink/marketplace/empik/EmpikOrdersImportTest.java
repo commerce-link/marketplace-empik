@@ -2,6 +2,7 @@ package pl.commercelink.marketplace.empik;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import pl.commercelink.marketplace.api.MarketplaceCustomer;
 import pl.commercelink.marketplace.api.MarketplaceOrder;
 import pl.commercelink.marketplace.api.MarketplaceProduct;
 import pl.commercelink.marketplace.api.PickupPoint;
@@ -26,6 +27,38 @@ class EmpikOrdersImportTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    // the shape of a real Empik response for an InPost locker order, with made-up personal data
+    private static final String LOCKER_ORDER = """
+            {
+              "order_id": "40100000000001-A",
+              "order_state": "SHIPPING",
+              "customer": {
+                "billing_address": {
+                  "city": "Warszawa", "company": null, "country": "Polska", "firstname": "Anna",
+                  "lastname": "Nowak", "phone": "500600700", "street_1": "Domowa 5 / 8", "zip_code": "00-002"
+                },
+                "customer_id": "e100000001",
+                "firstname": "Anna",
+                "lastname": "Nowak",
+                "shipping_address": {
+                  "additional_info": "Obok kawiarni", "city": "Warszawa", "company": null, "country": "Poland",
+                  "lastname": "WAW01APP", "phone": "500600700", "street_1": "Testowa 97", "zip_code": "00-001"
+                }
+              },
+              "order_additional_fields": [
+                {"code": "customer-email", "type": "STRING", "value": "anna.nowak@example.com"},
+                {"code": "delivery-point-name", "type": "STRING", "value": "WAW01APP"},
+                {"code": "order-type", "type": "LIST", "value": "Standard"}
+              ],
+              "order_lines": [],
+              "shipping_carrier_code": null,
+              "shipping_price": 16.50,
+              "shipping_pudo_id": null,
+              "shipping_type_code": "PACKSTATION",
+              "shipping_type_label": "Paczkomaty InPost"
+            }
+            """;
+
     @Mock
     private RestApi restApi;
 
@@ -47,12 +80,57 @@ class EmpikOrdersImportTest {
     }
 
     @Test
-    void mapsPudoIdAndCarrierIntoThePickupPoint() throws Exception {
+    void lockerOrderTakesThePointFromTheAdditionalFieldAndTheRecipientFromTheBuyer() throws Exception {
+        // given
+        orders(LOCKER_ORDER);
+
+        // when
+        MarketplaceOrder order = ordersImport.fetchOrders().get(0);
+
+        // then
+        assertEquals("WAW01APP", order.shipping().pickupPoint().code());
+        assertEquals("PACKSTATION", order.shipping().carrier());
+        MarketplaceCustomer.Address shippingAddress = order.customer().shippingAddress();
+        assertEquals("Anna Nowak", shippingAddress.name());
+        assertEquals("Testowa 97", shippingAddress.street());
+        assertEquals("00-001", shippingAddress.postalCode());
+        assertEquals("Warszawa", shippingAddress.city());
+        assertEquals("500600700", shippingAddress.phone());
+    }
+
+    @Test
+    void lockerOrderWithoutBuyerNameTakesTheRecipientFromTheBillingAddress() throws Exception {
+        // given
+        orders("""
+                {
+                  "order_id": "ORD-1",
+                  "shipping_type_code": "PACKSTATION",
+                  "customer": {
+                    "billing_address": {"firstname": "Anna", "lastname": "Nowak"},
+                    "shipping_address": {"lastname": "WAW01APP", "street_1": "Testowa 97"}
+                  },
+                  "order_additional_fields": [{"code": "delivery-point-name", "type": "STRING", "value": "WAW01APP"}],
+                  "order_lines": []
+                }
+                """);
+
+        // when
+        MarketplaceOrder order = ordersImport.fetchOrders().get(0);
+
+        // then
+        assertEquals("Anna Nowak", order.customer().shippingAddress().name());
+    }
+
+    @Test
+    void pudoIdWinsOverTheAdditionalFields() throws Exception {
         // given
         EmpikOrder order = MAPPER.readValue("""
                 {
                   "shipping_pudo_id": "KRA01M",
-                  "shipping_carrier_code": "INPOST"
+                  "order_additional_fields": [
+                    {"code": "delivery-point-name", "type": "STRING", "value": "WAW01APP"},
+                    {"code": "pni", "type": "STRING", "value": "260123"}
+                  ]
                 }
                 """, EmpikOrder.class);
 
@@ -61,18 +139,81 @@ class EmpikOrdersImportTest {
 
         // then
         assertEquals("KRA01M", point.code());
-        assertEquals("INPOST", order.getShippingCarrierCode());
     }
 
     @Test
-    void addressDeliveryHasNoPickupPoint() throws Exception {
+    void postOfficeOrderTakesThePointFromThePniField() throws Exception {
         // given
-        EmpikOrder order = MAPPER.readValue("""
-                {"shipping_carrier_code": "DPD"}
-                """, EmpikOrder.class);
+        orders("""
+                {
+                  "order_id": "ORD-1",
+                  "shipping_type_code": "POST_OFFICE",
+                  "customer": {"firstname": "Anna", "lastname": "Nowak"},
+                  "order_additional_fields": [
+                    {"code": "delivery-point-name", "type": "STRING", "value": " "},
+                    {"code": "pni", "type": "STRING", "value": "260123"}
+                  ],
+                  "order_lines": []
+                }
+                """);
 
-        // when / then
-        assertNull(order.toPickupPoint());
+        // when
+        MarketplaceOrder order = ordersImport.fetchOrders().get(0);
+
+        // then
+        assertEquals("260123", order.shipping().pickupPoint().code());
+        assertEquals("POST_OFFICE", order.shipping().carrier());
+    }
+
+    @Test
+    void courierOrderHasNoPickupPointNoCarrierAndKeepsTheRecipientOfTheShippingAddress() throws Exception {
+        // given
+        orders("""
+                {
+                  "order_id": "ORD-1",
+                  "shipping_type_code": "COURIER_POD",
+                  "shipping_carrier_code": "inpostpaczkakurierska",
+                  "customer": {
+                    "firstname": "Anna",
+                    "lastname": "Nowak",
+                    "shipping_address": {"firstname": "Jan", "lastname": "Kowalski", "street_1": "Domowa 1"}
+                  },
+                  "order_lines": []
+                }
+                """);
+
+        // when
+        MarketplaceOrder order = ordersImport.fetchOrders().get(0);
+
+        // then
+        assertNull(order.shipping().pickupPoint());
+        assertNull(order.shipping().carrier());
+        assertEquals("Jan Kowalski", order.customer().shippingAddress().name());
+    }
+
+    @Test
+    void pickupShippingTypeWithoutAPointIsImportedAsAnAddressDelivery() throws Exception {
+        // given
+        orders("""
+                {
+                  "order_id": "ORD-1",
+                  "shipping_type_code": "POST_OFFICE",
+                  "customer": {
+                    "firstname": "Anna",
+                    "lastname": "Nowak",
+                    "shipping_address": {"firstname": "Jan", "lastname": "Kowalski"}
+                  },
+                  "order_lines": []
+                }
+                """);
+
+        // when
+        MarketplaceOrder order = ordersImport.fetchOrders().get(0);
+
+        // then
+        assertNull(order.shipping().pickupPoint());
+        assertEquals("POST_OFFICE", order.shipping().carrier());
+        assertEquals("Jan Kowalski", order.customer().shippingAddress().name());
     }
 
     @Test
@@ -152,5 +293,11 @@ class EmpikOrdersImportTest {
         // then
         assertEquals("relay-1@notification.mirakl.net", orders.get(0).customer().email());
         assertEquals("relay-2@notification.mirakl.net", orders.get(1).customer().email());
+    }
+
+    private void orders(String... orders) throws Exception {
+        EmpikOrdersResponse response = MAPPER.readValue(
+                "{\"orders\":[" + String.join(",", orders) + "]}", EmpikOrdersResponse.class);
+        when(restApi.fetch(eq("/api/orders"), any(), eq(EmpikOrdersResponse.class))).thenReturn(response);
     }
 }

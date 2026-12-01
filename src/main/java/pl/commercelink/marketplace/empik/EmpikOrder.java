@@ -7,6 +7,7 @@ import pl.commercelink.marketplace.api.PickupPoint;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.stream.Stream;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 class EmpikOrder {
@@ -57,8 +58,8 @@ class EmpikOrder {
     private List<EmpikOrderAdditionalField> orderAdditionalFields;
     @JsonProperty("shipping_pudo_id")
     private String shippingPudoId;
-    @JsonProperty("shipping_carrier_code")
-    private String shippingCarrierCode;
+    @JsonProperty("shipping_type_code")
+    private String shippingTypeCode;
 
     @JsonProperty("shipping_deadline")
     private String shippingDeadline;
@@ -158,12 +159,22 @@ class EmpikOrder {
         return orderAdditionalFields;
     }
 
-    public String getShippingCarrierCode() {
-        return shippingCarrierCode;
+    public String getShippingTypeCode() {
+        return shippingTypeCode;
     }
 
+    /**
+     * Empik leaves {@code shipping_pudo_id} empty and names the point in an additional field:
+     * {@code delivery-point-name} (confirmed for InPost lockers) or {@code pni} (Poczta Polska, by its
+     * description only: no such order has been seen yet).
+     */
     public PickupPoint toPickupPoint() {
-        return shippingPudoId == null || shippingPudoId.isBlank() ? null : new PickupPoint(shippingPudoId);
+        return Stream.of(shippingPudoId, findAdditionalField("delivery-point-name"), findAdditionalField("pni"))
+                .filter(code -> code != null && !code.isBlank())
+                .map(String::trim)
+                .findFirst()
+                .map(PickupPoint::new)
+                .orElse(null);
     }
 
     public String findAdditionalField(String code) {
