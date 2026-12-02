@@ -1,7 +1,10 @@
 package pl.commercelink.marketplace.empik;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import pl.commercelink.marketplace.api.MarketplaceOrder;
 import pl.commercelink.marketplace.api.MarketplaceProduct;
+import pl.commercelink.marketplace.api.PickupPoint;
 import pl.commercelink.rest.client.RestApi;
 
 import java.math.BigDecimal;
@@ -9,6 +12,8 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 class EmpikOrdersImport {
+
+    private static final Logger log = LoggerFactory.getLogger(EmpikOrdersImport.class);
 
     private final RestApi restApi;
 
@@ -43,9 +48,17 @@ class EmpikOrdersImport {
     }
 
     private MarketplaceOrder toMarketplaceOrder(EmpikOrder empikOrder) {
+        PickupPoint pickupPoint = empikOrder.toPickupPoint();
+        String shippingTypeCode = empikOrder.getShippingTypeCode();
+        if (pickupPoint == null && EmpikShippingType.isPickup(shippingTypeCode)) {
+            log.error("Empik order {} has pickup shipping type {} but names no pickup point: imported as an"
+                    + " address delivery", empikOrder.getOrderId(), shippingTypeCode);
+        }
+
         var marketplaceCustomer = empikOrder.getCustomer().toMarketplaceCustomer(
                 empikOrder.resolveCustomerEmail(),
-                empikOrder.findAdditionalField("nip")
+                empikOrder.findAdditionalField("nip"),
+                pickupPoint != null
         );
 
         List<MarketplaceProduct> products = empikOrder.getOrderLines().stream()
@@ -65,8 +78,8 @@ class EmpikOrdersImport {
                 products,
                 new MarketplaceOrder.Shipping(
                         BigDecimal.valueOf(empikOrder.getShippingPrice()),
-                        empikOrder.getShippingCarrierCode(),
-                        empikOrder.toPickupPoint(),
+                        EmpikShippingType.carrierText(shippingTypeCode),
+                        pickupPoint,
                         empikOrder.toEstimatedShippingAt()),
                 resolvePaymentType(empikOrder.getPaymentType()),
                 empikOrder.getTransactionNumber()

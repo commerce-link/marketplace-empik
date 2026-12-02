@@ -25,9 +25,8 @@ class EmpikCustomer {
     public EmpikCustomer() {
     }
 
-    public MarketplaceCustomer toMarketplaceCustomer(String email, String taxId) {
-        String fullName = (firstname != null ? firstname : "") + " " + (lastname != null ? lastname : "");
-        fullName = fullName.trim();
+    public MarketplaceCustomer toMarketplaceCustomer(String email, String taxId, boolean pickupPointDelivery) {
+        String fullName = joinName(firstname, lastname);
 
         String company = billingAddress != null ? billingAddress.getCompany() : null;
         MarketplaceCustomer.CustomerType customerType = (company != null && !company.isBlank())
@@ -42,7 +41,7 @@ class EmpikCustomer {
                 billingAddress != null ? billingAddress.getPhone() : null,
                 taxId,
                 toBillingAddress(),
-                toShippingAddress()
+                toShippingAddress(pickupPointDelivery)
         );
     }
 
@@ -58,16 +57,31 @@ class EmpikCustomer {
         );
     }
 
-    private MarketplaceCustomer.Address toShippingAddress() {
+    private MarketplaceCustomer.Address toShippingAddress(boolean pickupPointDelivery) {
         if (shippingAddress == null) return null;
         return new MarketplaceCustomer.Address(
-                shippingAddress.getFullName(),
+                pickupPointDelivery ? recipientOfPickupPointDelivery() : shippingAddress.getFullName(),
                 shippingAddress.getPhone(),
                 shippingAddress.getStreet1(),
                 shippingAddress.getZipCode(),
                 shippingAddress.getCity(),
                 shippingAddress.getCountry()
         );
+    }
+
+    // for a pickup point Empik sends the point's address with the point's code as the lastname, so the
+    // recipient has to come from the buyer
+    private String recipientOfPickupPointDelivery() {
+        String buyerName = joinName(firstname, lastname);
+        if (!buyerName.isEmpty()) {
+            return buyerName;
+        }
+        String billingName = billingAddress != null ? billingAddress.getFullName() : null;
+        return billingName != null && !billingName.isBlank() ? billingName : shippingAddress.getFullName();
+    }
+
+    private static String joinName(String firstname, String lastname) {
+        return ((firstname != null ? firstname : "") + " " + (lastname != null ? lastname : "")).trim();
     }
 
     public String getCustomerId() {
