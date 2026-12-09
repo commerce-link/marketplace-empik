@@ -17,9 +17,12 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -293,6 +296,79 @@ class EmpikOrdersImportTest {
         // then
         assertEquals("relay-1@notification.mirakl.net", orders.get(0).customer().email());
         assertEquals("relay-2@notification.mirakl.net", orders.get(1).customer().email());
+    }
+
+    @Test
+    void firstPageAsksForAHundredOrdersFromTheStart() throws Exception {
+        // given
+        ArgumentCaptor<Map<String, String>> params = ArgumentCaptor.forClass(Map.class);
+        when(restApi.fetch(eq("/api/orders"), params.capture(), eq(EmpikOrdersResponse.class)))
+                .thenReturn(page(1, "ORD-1"));
+
+        // when
+        ordersImport.fetchOrders();
+
+        // then
+        assertEquals("100", params.getValue().get("max"));
+        assertEquals("0", params.getValue().get("offset"));
+        assertFalse(params.getValue().containsKey("limit"));
+    }
+
+    @Test
+    void fetchOrdersReadsEveryPageUntilTheTotalCount() throws Exception {
+        // given
+        ArgumentCaptor<Map<String, String>> params = ArgumentCaptor.forClass(Map.class);
+        when(restApi.fetch(eq("/api/orders"), params.capture(), eq(EmpikOrdersResponse.class)))
+                .thenReturn(page(230, ids("A", 100)), page(230, ids("B", 100)), page(230, ids("C", 30)));
+
+        // when
+        List<MarketplaceOrder> orders = ordersImport.fetchOrders();
+
+        // then
+        assertEquals(230, orders.size());
+        assertEquals(List.of("0", "100", "200"), params.getAllValues().stream().map(p -> p.get("offset")).toList());
+    }
+
+    @Test
+    void anEmptyPageEndsTheWalkEvenIfTheTotalCountPromisesMore() throws Exception {
+        // given
+        when(restApi.fetch(eq("/api/orders"), any(), eq(EmpikOrdersResponse.class)))
+                .thenReturn(page(150, ids("A", 100)), page(150));
+
+        // when
+        List<MarketplaceOrder> orders = ordersImport.fetchOrders();
+
+        // then
+        assertEquals(100, orders.size());
+        verify(restApi, times(2)).fetch(eq("/api/orders"), any(), eq(EmpikOrdersResponse.class));
+    }
+
+    @Test
+    void anOrderThatShiftedOntoTheNextPageIsImportedOnce() throws Exception {
+        // given
+        String[] first = ids("A", 100);
+        String[] second = ids("B", 5);
+        second[0] = first[99];
+        when(restApi.fetch(eq("/api/orders"), any(), eq(EmpikOrdersResponse.class)))
+                .thenReturn(page(105, first), page(105, second));
+
+        // when
+        List<MarketplaceOrder> orders = ordersImport.fetchOrders();
+
+        // then
+        assertEquals(104, orders.size());
+    }
+
+    private static String[] ids(String prefix, int count) {
+        return java.util.stream.IntStream.range(0, count).mapToObj(i -> prefix + "-" + i).toArray(String[]::new);
+    }
+
+    private static EmpikOrdersResponse page(int totalCount, String... orderIds) throws Exception {
+        String orders = java.util.Arrays.stream(orderIds)
+                .map(id -> "{\"order_id\": \"" + id + "\", \"customer\": {}, \"order_lines\": []}")
+                .collect(java.util.stream.Collectors.joining(","));
+        return MAPPER.readValue("{\"total_count\": " + totalCount + ", \"orders\": [" + orders + "]}",
+                EmpikOrdersResponse.class);
     }
 
     private void orders(String... orders) throws Exception {

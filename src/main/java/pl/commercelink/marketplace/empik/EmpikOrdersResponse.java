@@ -14,9 +14,6 @@ class EmpikOrdersResponse {
     @JsonProperty("total_count")
     private int totalCount;
 
-    @JsonProperty("next_page_token")
-    private String nextPageToken;
-
     public EmpikOrdersResponse() {
     }
 
@@ -26,13 +23,5 @@ class EmpikOrdersResponse {
 
     public int getTotalCount() {
         return totalCount;
-    }
-
-    public String getNextPageToken() {
-        return nextPageToken;
-    }
-
-    public boolean hasNextPage() {
-        return nextPageToken != null && !nextPageToken.isBlank();
     }
 }
