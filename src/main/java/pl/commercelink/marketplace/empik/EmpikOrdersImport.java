@@ -15,36 +15,42 @@ class EmpikOrdersImport {
 
     private static final Logger log = LoggerFactory.getLogger(EmpikOrdersImport.class);
 
+    // the most OR11 returns in one page
+    private static final int PAGE_SIZE = 100;
+
     private final RestApi restApi;
 
     EmpikOrdersImport(RestApi restApi) {
         this.restApi = restApi;
     }
 
+    /**
+     * Every order waiting for shipment. OR11 pages by {@code max} and {@code offset}: it ignores {@code limit} and
+     * answers with the default page of 10 orders and no page token, so the import used to see only the 10 oldest
+     * SHIPPING orders and missed any shipped from another system before it moved up. An order that changes state
+     * while the pages are read can shift past a page boundary and be read twice (kept once) or skipped (read by the
+     * next import).
+     */
     List<MarketplaceOrder> fetchOrders() {
-        List<MarketplaceOrder> allOrders = new ArrayList<>();
-        String pageToken = null;
+        Map<String, MarketplaceOrder> allOrders = new LinkedHashMap<>();
+        int offset = 0;
 
-        do {
+        while (true) {
             Map<String, String> params = new HashMap<>();
             params.put("order_state_codes", "SHIPPING");
-            params.put("limit", "100");
-            if (pageToken != null) {
-                params.put("page_token", pageToken);
-            }
+            params.put("max", String.valueOf(PAGE_SIZE));
+            params.put("offset", String.valueOf(offset));
 
             EmpikOrdersResponse response = restApi.fetch("/api/orders", params, EmpikOrdersResponse.class);
+            List<EmpikOrder> page = response.getOrders() == null ? List.of() : response.getOrders();
+            page.forEach(order -> allOrders.putIfAbsent(order.getOrderId(), toMarketplaceOrder(order)));
 
-            if (response.getOrders() != null) {
-                response.getOrders().stream()
-                        .map(this::toMarketplaceOrder)
-                        .forEach(allOrders::add);
+            offset += page.size();
+            // an empty page ends the walk even if total_count promises more, so a shrinking list cannot loop forever
+            if (page.isEmpty() || offset >= response.getTotalCount()) {
+                return new ArrayList<>(allOrders.values());
             }
-
-            pageToken = response.hasNextPage() ? response.getNextPageToken() : null;
-        } while (pageToken != null);
-
-        return allOrders;
+        }
     }
 
     private MarketplaceOrder toMarketplaceOrder(EmpikOrder empikOrder) {
