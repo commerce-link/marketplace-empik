@@ -49,6 +49,7 @@ class EmpikCustomer {
         if (billingAddress == null) return null;
         return new MarketplaceCustomer.Address(
                 billingAddress.getFullName(),
+                companyLine(billingAddress),
                 billingAddress.getPhone(),
                 billingAddress.getStreet1(),
                 billingAddress.getZipCode(),
@@ -61,6 +62,8 @@ class EmpikCustomer {
         if (shippingAddress == null) return null;
         return new MarketplaceCustomer.Address(
                 pickupPointDelivery ? recipientOfPickupPointDelivery() : shippingAddress.getFullName(),
+                // a pickup point's address is the point's, so its company line is not the buyer's
+                pickupPointDelivery ? null : companyLine(shippingAddress),
                 shippingAddress.getPhone(),
                 shippingAddress.getStreet1(),
                 shippingAddress.getZipCode(),
@@ -78,6 +81,12 @@ class EmpikCustomer {
         }
         String billingName = billingAddress != null ? billingAddress.getFullName() : null;
         return billingName != null && !billingName.isBlank() ? billingName : shippingAddress.getFullName();
+    }
+
+    // the company field as the buyer typed it: a company, or a hint for the courier such as a building's name
+    private static String companyLine(EmpikAddress address) {
+        String company = address.getCompany();
+        return company == null || company.isBlank() ? null : company.trim();
     }
 
     private static String joinName(String firstname, String lastname) {

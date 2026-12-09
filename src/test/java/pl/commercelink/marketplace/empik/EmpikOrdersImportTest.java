@@ -359,6 +359,84 @@ class EmpikOrdersImportTest {
         assertEquals(104, orders.size());
     }
 
+    @Test
+    void courierOrderKeepsTheCompanyLineTypedForTheDeliveryAddress() throws Exception {
+        // given
+        orders("""
+                {
+                  "order_id": "ORD-1",
+                  "shipping_type_code": "COURIER",
+                  "customer": {
+                    "firstname": "Anna",
+                    "lastname": "Nowak",
+                    "billing_address": {"firstname": "Anna", "lastname": "Nowak", "company": null},
+                    "shipping_address": {"firstname": "Anna", "lastname": "Nowak", "company": " Hala sportowa ",
+                                         "street_1": "Domowa 1"}
+                  },
+                  "order_lines": []
+                }
+                """);
+
+        // when
+        MarketplaceOrder order = ordersImport.fetchOrders().get(0);
+
+        // then
+        assertEquals("Hala sportowa", order.customer().shippingAddress().company());
+        assertNull(order.customer().billingAddress().company());
+        assertNull(order.customer().company());
+    }
+
+    @Test
+    void invoiceCompanyStaysOnTheBillingAddressAndTheCustomer() throws Exception {
+        // given
+        orders("""
+                {
+                  "order_id": "ORD-1",
+                  "shipping_type_code": "COURIER",
+                  "customer": {
+                    "firstname": "Anna",
+                    "lastname": "Nowak",
+                    "billing_address": {"firstname": "Anna", "lastname": "Nowak", "company": "Nowak Studio"},
+                    "shipping_address": {"firstname": "Anna", "lastname": "Nowak", "company": "  "}
+                  },
+                  "order_lines": []
+                }
+                """);
+
+        // when
+        MarketplaceOrder order = ordersImport.fetchOrders().get(0);
+
+        // then
+        assertEquals("Nowak Studio", order.customer().billingAddress().company());
+        assertEquals("Nowak Studio", order.customer().company());
+        assertNull(order.customer().shippingAddress().company());
+    }
+
+    @Test
+    void pickupPointOrderDropsTheCompanyLineOfThePointAddress() throws Exception {
+        // given
+        orders("""
+                {
+                  "order_id": "ORD-1",
+                  "shipping_type_code": "PACKSTATION",
+                  "customer": {
+                    "firstname": "Anna",
+                    "lastname": "Nowak",
+                    "shipping_address": {"lastname": "WAW01APP", "company": "Paczkomat przy sklepie", "street_1": "Testowa 97"}
+                  },
+                  "order_additional_fields": [{"code": "delivery-point-name", "type": "STRING", "value": "WAW01APP"}],
+                  "order_lines": []
+                }
+                """);
+
+        // when
+        MarketplaceOrder order = ordersImport.fetchOrders().get(0);
+
+        // then
+        assertEquals("WAW01APP", order.shipping().pickupPoint().code());
+        assertNull(order.customer().shippingAddress().company());
+    }
+
     private static String[] ids(String prefix, int count) {
         return java.util.stream.IntStream.range(0, count).mapToObj(i -> prefix + "-" + i).toArray(String[]::new);
     }
