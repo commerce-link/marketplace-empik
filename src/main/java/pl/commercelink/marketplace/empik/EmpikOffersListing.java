@@ -54,11 +54,7 @@ class EmpikOffersListing implements MarketplaceOffers {
     }
 
     private MarketplaceListedOffer toListedOffer(EmpikOffersResponse.Offer offer) {
-        List<String> eans = offer.getProductReferences() == null ? List.of() :
-                offer.getProductReferences().stream()
-                        .filter(r -> "EAN".equals(r.getReferenceType()) && r.getReference() != null)
-                        .map(EmpikOffersResponse.ProductReference::getReference)
-                        .toList();
+        List<String> eans = EmpikOffersResponse.ProductReference.eans(offer.getProductReferences());
         return new MarketplaceListedOffer(
                 offer.getShopSku(), eans, offer.getProductTitle(),
                 offer.getQuantity(), offer.getPrice(), offer.isActive(), offer.getProductSku());

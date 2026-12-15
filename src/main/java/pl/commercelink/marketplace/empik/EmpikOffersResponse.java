@@ -95,5 +95,15 @@ class EmpikOffersResponse {
         String getReferenceType() {
             return referenceType;
         }
+
+        static List<String> eans(List<ProductReference> references) {
+            if (references == null) {
+                return List.of();
+            }
+            return references.stream()
+                    .filter(r -> "EAN".equals(r.getReferenceType()) && r.getReference() != null)
+                    .map(ProductReference::getReference)
+                    .toList();
+        }
     }
 }

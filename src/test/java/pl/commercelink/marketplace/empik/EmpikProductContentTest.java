@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pl.commercelink.marketplace.api.MarketplaceRateLimitedException;
@@ -61,10 +62,12 @@ class EmpikProductContentTest {
     @Mock
     private RestApi restApi;
 
+    @Captor
+    private ArgumentCaptor<Map<String, String>> params;
+
     @Test
     void mapsProductLevelContent() throws Exception {
         // given
-        ArgumentCaptor<Map<String, String>> params = ArgumentCaptor.forClass(Map.class);
         when(restApi.fetch(eq("/api/products/offers"), params.capture(), eq(EmpikProductsResponse.class)))
                 .thenReturn(products(CPU));
 
@@ -115,7 +118,6 @@ class EmpikProductContentTest {
     @Test
     void requestsAtMostHundredIdsPerCall() throws Exception {
         // given
-        ArgumentCaptor<Map<String, String>> params = ArgumentCaptor.forClass(Map.class);
         when(restApi.fetch(eq("/api/products/offers"), params.capture(), eq(EmpikProductsResponse.class)))
                 .thenReturn(products());
         List<String> ids = IntStream.range(0, 250).mapToObj(i -> "id" + i).toList();

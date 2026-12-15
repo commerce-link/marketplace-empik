@@ -41,11 +41,7 @@ class EmpikProductContent implements MarketplaceProductContent {
     private ProductContent toContent(EmpikProductsResponse.Product product) {
         List<String> imageUrls = product.productMedia() == null || product.productMedia().mediaUrl() == null
                 ? List.of() : List.of(product.productMedia().mediaUrl());
-        List<String> eans = product.productReferences() == null ? List.of() :
-                product.productReferences().stream()
-                        .filter(r -> "EAN".equals(r.getReferenceType()) && r.getReference() != null)
-                        .map(EmpikOffersResponse.ProductReference::getReference)
-                        .toList();
+        List<String> eans = EmpikOffersResponse.ProductReference.eans(product.productReferences());
         return new ProductContent(product.productSku(), product.productTitle(), product.productDescription(),
                 imageUrls, product.productBrand(), eans, product.categoryCode(), product.categoryLabel());
     }
