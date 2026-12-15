@@ -32,6 +32,9 @@ class EmpikOffersResponse {
         @JsonProperty("shop_sku")
         private String shopSku;
 
+        @JsonProperty("product_sku")
+        private String productSku;
+
         @JsonProperty("product_title")
         private String productTitle;
 
@@ -49,6 +52,10 @@ class EmpikOffersResponse {
 
         String getShopSku() {
             return shopSku;
+        }
+
+        String getProductSku() {
+            return productSku;
         }
 
         String getProductTitle() {

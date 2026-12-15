@@ -3,11 +3,8 @@ package pl.commercelink.marketplace.empik;
 import pl.commercelink.marketplace.api.MarketplaceListedOffer;
 import pl.commercelink.marketplace.api.MarketplaceOffers;
 import pl.commercelink.marketplace.api.MarketplaceOffersPage;
-import pl.commercelink.marketplace.api.MarketplaceRateLimitedException;
-import pl.commercelink.rest.client.HttpClientException;
 import pl.commercelink.rest.client.RestApi;
 
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +12,6 @@ import java.util.Map;
 class EmpikOffersListing implements MarketplaceOffers {
 
     private static final int PAGE_SIZE = 100;
-    private static final Duration RATE_LIMIT_RETRY_AFTER = Duration.ofSeconds(60);
 
     private final RestApi restApi;
 
@@ -31,17 +27,8 @@ class EmpikOffersListing implements MarketplaceOffers {
         params.put("max", String.valueOf(PAGE_SIZE));
         params.put("offset", String.valueOf(offset));
 
-        EmpikOffersResponse response;
-        try {
-            response = restApi.fetch("/api/offers", params, EmpikOffersResponse.class);
-        } catch (HttpClientException e) {
-            if (e.getStatusCode() == 429) {
-                // Why a constant: rest-client 0.1.0 does not expose response headers, so Retry-After cannot be read;
-                // Empik was measured answering 55-60 s
-                throw new MarketplaceRateLimitedException(RATE_LIMIT_RETRY_AFTER);
-            }
-            throw e;
-        }
+        EmpikOffersResponse response = EmpikRateLimit.translating(
+                () -> restApi.fetch("/api/offers", params, EmpikOffersResponse.class));
 
         List<EmpikOffersResponse.Offer> offers = response.getOffers();
         int totalCount = response.getTotalCount();
@@ -74,6 +61,6 @@ class EmpikOffersListing implements MarketplaceOffers {
                         .toList();
         return new MarketplaceListedOffer(
                 offer.getShopSku(), eans, offer.getProductTitle(),
-                offer.getQuantity(), offer.getPrice(), offer.isActive());
+                offer.getQuantity(), offer.getPrice(), offer.isActive(), offer.getProductSku());
     }
 }

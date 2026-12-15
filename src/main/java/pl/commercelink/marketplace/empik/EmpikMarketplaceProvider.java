@@ -12,12 +12,14 @@ class EmpikMarketplaceProvider implements MarketplaceProvider {
     private final EmpikOrderLifecycleEventHandler lifecycleHandler;
     private final EmpikOfferExport offerExport;
     private final EmpikOffersListing offersListing;
+    private final EmpikProductContent productContent;
 
     EmpikMarketplaceProvider(RestApi restApi) {
         this.ordersImport = new EmpikOrdersImport(restApi);
         this.lifecycleHandler = new EmpikOrderLifecycleEventHandler(restApi);
         this.offerExport = new EmpikOfferExport(restApi);
         this.offersListing = new EmpikOffersListing(restApi);
+        this.productContent = new EmpikProductContent(restApi);
     }
 
     @Override
@@ -33,6 +35,11 @@ class EmpikMarketplaceProvider implements MarketplaceProvider {
     @Override
     public Optional<MarketplaceOffers> offers() {
         return Optional.of(offersListing);
+    }
+
+    @Override
+    public Optional<MarketplaceProductContent> productContent() {
+        return Optional.of(productContent);
     }
 
     @Override
