@@ -35,7 +35,9 @@ public class EmpikMarketplaceProviderDescriptor implements MarketplaceProviderDe
     @Override
     public MarketplaceProvider create(Map<String, String> configuration, Map<String, Object> context) {
         String apiKey = configuration.get("apiKey");
-        String apiUrl = metadata().get("apiUrl");
+        // Overridable so transfer's E2E tests can point at a local mock; Empik offers no sandbox
+        String configuredUrl = configuration.get("apiUrl");
+        String apiUrl = configuredUrl == null || configuredUrl.isBlank() ? metadata().get("apiUrl") : configuredUrl;
         RestApi restApi = RestApi.builder(apiUrl)
                 .defaultHeader("Authorization", apiKey)
                 .build();
