@@ -144,6 +144,22 @@ class EmpikOffersListingTest {
     }
 
     @Test
+    void carriesEmpikProductSkuAsProductId() throws Exception {
+        // given
+        EmpikOffersResponse response = MAPPER.readValue("""
+                {"total_count": 1, "offers": [{"shop_sku": "SKU-1", "product_sku": "1559558077", "active": true}]}
+                """, EmpikOffersResponse.class);
+        when(restApi.fetch(eq("/api/offers"), anyMap(), eq(EmpikOffersResponse.class)))
+                .thenReturn(response);
+
+        // when
+        MarketplaceListedOffer offer = new EmpikOffersListing(restApi).page(null).offers().get(0);
+
+        // then
+        assertEquals("1559558077", offer.productId());
+    }
+
+    @Test
     void stopsOnEmptyPage() throws Exception {
         // given
         when(restApi.fetch(eq("/api/offers"), anyMap(), eq(EmpikOffersResponse.class)))

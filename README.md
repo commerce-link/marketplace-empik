@@ -35,3 +35,16 @@ Empik leaves `shipping_pudo_id` empty. For an InPost locker (`PACKSTATION`) the 
 `shipping_carrier_code` is not read on import: it is the carrier the seller reports when shipping, empty until then.
 
 The app translates the carrier text through its Empik import dictionary, which therefore has to hold the shipping type codes (`PACKSTATION`, `POST_OFFICE`, `POST`, `ZABKA`, `ORLEN`...).
+
+## Product Content
+
+`productContent()` reads the catalogue's own product data through P11 (`GET /api/products/offers?product_ids=`), at most 100 ids per call. Products are keyed by Empik's `product_sku`, which the offer listing (OF21) carries as `productId`.
+
+| Content | Empik field |
+|---------|-------------|
+| Title, description, brand | `product_title`, `product_description` (as delivered, may hold whitespace and HTML), `product_brand` |
+| Images | `product_media.media_url`: a single image, when present |
+| EANs | `product_references` of type `EAN`, every form unchanged (`0730143315593` and `730143315593` both appear) |
+| Category | `category_code`, `category_label` |
+
+Not available from P11: a manufacturer code and product features. The `offers` array in the answer belongs to other shops and is never read. HTTP 429 becomes `MarketplaceRateLimitedException` with a 60 s delay, as in the offer listing.
