@@ -10,6 +10,8 @@ import java.util.Map;
 
 public class EmpikMarketplaceProviderDescriptor implements MarketplaceProviderDescriptor {
 
+    private static final String DEFAULT_API_URL = "https://marketplace.empik.com";
+
     @Override
     public String name() {
         return "Empik";
@@ -35,13 +37,16 @@ public class EmpikMarketplaceProviderDescriptor implements MarketplaceProviderDe
     @Override
     public MarketplaceProvider create(Map<String, String> configuration, Map<String, Object> context) {
         String apiKey = configuration.get("apiKey");
-        // Overridable so transfer's E2E tests can point at a local mock; Empik offers no sandbox
-        String configuredUrl = configuration.get("apiUrl");
-        String apiUrl = configuredUrl == null || configuredUrl.isBlank() ? metadata().get("apiUrl") : configuredUrl;
-        RestApi restApi = RestApi.builder(apiUrl)
+        RestApi restApi = RestApi.builder(apiUrl(configuration))
                 .defaultHeader("Authorization", apiKey)
                 .build();
         return new EmpikMarketplaceProvider(restApi);
+    }
+
+    // Overridable so transfer's E2E tests can point at a local mock; Empik offers no sandbox
+    static String apiUrl(Map<String, String> configuration) {
+        String configuredUrl = configuration.get("apiUrl");
+        return configuredUrl == null || configuredUrl.isBlank() ? DEFAULT_API_URL : configuredUrl;
     }
 
     @Override
@@ -57,7 +62,7 @@ public class EmpikMarketplaceProviderDescriptor implements MarketplaceProviderDe
     @Override
     public Map<String, String> metadata() {
         return Map.of(
-                "apiUrl", "https://marketplace.empik.com"
+                "apiUrl", DEFAULT_API_URL
         );
     }
 }

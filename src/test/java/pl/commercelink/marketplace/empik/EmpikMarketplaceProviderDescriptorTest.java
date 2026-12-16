@@ -1,8 +1,7 @@
 package pl.commercelink.marketplace.empik;
 
-import org.junit.jupiter.api.Test;
-
 import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.Test;
 
 import java.net.InetSocketAddress;
 import java.util.Map;
@@ -68,7 +67,7 @@ class EmpikMarketplaceProviderDescriptorTest {
         var provider = descriptor.create(Map.of("apiKey", "k"), Map.of());
 
         // then
-        assertEquals("https://marketplace.empik.com", descriptor.metadata().get("apiUrl"));
+        assertEquals("https://marketplace.empik.com", EmpikMarketplaceProviderDescriptor.apiUrl(Map.of("apiKey", "k")));
         assertTrue(provider.offers().isPresent());
     }
 
@@ -81,7 +80,13 @@ class EmpikMarketplaceProviderDescriptorTest {
         var provider = descriptor.create(Map.of("apiKey", "k", "apiUrl", " "), Map.of());
 
         // then
-        assertEquals("https://marketplace.empik.com", descriptor.metadata().get("apiUrl"));
+        assertEquals("https://marketplace.empik.com", EmpikMarketplaceProviderDescriptor.apiUrl(Map.of("apiUrl", " ")));
         assertTrue(provider.offers().isPresent());
+    }
+
+    @Test
+    void configuredApiUrlWinsOverDefault() {
+        // given / when / then
+        assertEquals("http://localhost:1", EmpikMarketplaceProviderDescriptor.apiUrl(Map.of("apiUrl", "http://localhost:1")));
     }
 }
